@@ -1,0 +1,178 @@
+import Shortcuts
+#Color: purple, #Glyph: videoCamera
+
+// 自動化錄影系統
+// --------------------
+
+// 基礎變數
+var zero = 0
+var rootDir = "CicoStudio"
+var pubFile = "CicoStudio/Public.txt"
+var perFile = "CicoStudio/Personal.txt"
+var targetName = "StudentVideo"
+var driveLink = "https://drive.google.com/drive/folders/1329VYeDuXen9JVG24f7uYNkwzeUDp_rA?usp=drive_link"
+
+// --- Stage 1: Google Drive 檢查 ---
+var driveCheck = getFile(path: targetName)
+
+if (driveCheck == nil) {
+    var msg1 = "系統找不到 StudentVideo 資料夾"
+    var msg2 = "1. 請開啟連結\n2. 點選標題\n3. 新增捷徑到雲端硬碟(根目錄)\n4. 改名為 StudentVideo"
+    var fullMsg = "${msg1}\n${msg2}"
+    alert(fullMsg)
+    
+    setClipboard(targetName)
+    openURL(driveLink)
+    
+    var confirmTxt = "設定完成了嗎？請確認名稱正確。"
+    alert(confirmTxt)
+    
+    var check2 = getFile(path: targetName)
+    if (check2 == nil) {
+        var failTxt = "❌ 設定失敗，請檢查名稱。"
+        alert(failTxt)
+        exit()
+    } else {
+        var okTxt = "✅ 連線成功"
+        alert(okTxt)
+    }
+}
+
+// --- Stage 2: 身分檢查 ---
+var hasPer = getFile(path: perFile)
+var hasPub = getFile(path: pubFile)
+var Final_Coach = ""
+
+var cList = ["泓予", "思瑋", "宗霖", "小刀", "鴻勳", "憶姍", "柏廷", "厚宜", "宇安", "昶勳", "峻瑋", "Zack", "其他"]
+var dOpts = ["個人機", "公用機"]
+
+if (hasPer != nil) {
+    Final_Coach = hasPer
+} else {
+    if (hasPub != nil) {
+        var cPromt = "公用機：請選擇當前教練"
+        Final_Coach = chooseFromList(cList, prompt: cPromt)
+    } else {
+        var setupPrompt = "📱 初次設定"
+        var deviceType = chooseFromList(dOpts, prompt: setupPrompt)
+        
+        if (deviceType == "個人機") {
+             var namePrompt = "請輸入您的教練名稱"
+             var inputName = askForInput(prompt: namePrompt)
+             createFolder(rootDir)
+             saveFile(inputName, path: perFile)
+             Final_Coach = inputName
+        } else {
+             createFolder(rootDir)
+             var pTag = "Public"
+             saveFile(pTag, path: pubFile)
+             var donePrompt = "設定完成，請選擇教練"
+             Final_Coach = chooseFromList(cList, prompt: donePrompt)
+        }
+    }
+}
+
+// --- Stage 3: SSID 分店 ---
+var ssid = getNetworkDetails()
+var Branch = ""
+var bOpts = ["台北店", "板橋店", "其他"]
+
+if (ssid .contains "taipei") {
+    Branch = "台北店"
+} else {
+    if (ssid .contains "1F") {
+        Branch = "板橋店"
+    } else {
+        if (ssid .contains "2F") {
+            Branch = "板橋店"
+        } else {
+             if (ssid .contains "lab") {
+                Branch = "板橋店"
+            } else {
+                var unknownPrompt = "未知的 Wi-Fi 請選擇分店"
+                Branch = chooseFromList(bOpts, prompt: unknownPrompt)
+            }
+        }
+    }
+}
+
+// --- Stage 4: 學生檢索 ---
+
+var urlStr = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQO_4OIqxyf0G0wGwaZcntnQ7MEkEqm0xs-97pNTlWa0z7V6LQ5Z0ZgdJ48fyZuwsRiBVjgxsMpZeZs/pub?gid=315160161&single=true&output=csv"
+
+var targetURL = url(urlStr)
+// FIX: 加入 method: "GET"
+var csvContent = downloadURL(targetURL, method: "GET")
+
+var searchPrompt = "🔍 搜尋學生 (姓名/末三碼)"
+var keyword = askForInput(prompt: searchPrompt)
+
+var allLines = splitText(csvContent)
+var distinctLines = filterList(allLines, where: ["Name" contains keyword])
+
+var matchCount = count(distinctLines)
+
+var Student_Name = ""
+var Student_ID = ""
+
+if (matchCount > zero) {
+    var checkPrompt = "請確認學生資料"
+    var selectedRow = chooseFromList(distinctLines, prompt: checkPrompt)
+    var cols = splitText(selectedRow, separator: ",")
+    Student_Name = getItemFromList(cols, index: 2)
+    var fullPhone = getItemFromList(cols, index: 3)
+    Student_ID = fullPhone 
+
+} else {
+    var newOpts = ["新增學生", "取消"]
+    var nfPrompt = "查無此人"
+    var newAction = chooseFromList(newOpts, prompt: nfPrompt)
+    
+    if (newAction == "新增學生") {
+        var nPrompt = "輸入學生姓名"
+        Student_Name = askForInput(prompt: nPrompt)
+        
+        var pPrompt = "輸入手機號碼 (10碼)"
+        var inputPhone = askForInput(prompt: pPrompt)
+        Student_ID = inputPhone
+        
+        var fPart1 = "https://docs.google.com/forms/d/e/1FAIpQLSfzEUdZbjgHQij-ZK3H5ppf7yT6YHYLwswuK3Ram4SBo0BHcw/formResponse?usp=pp_url&entry.1867612796="
+        var fPart2 = "&entry.164909742="
+        var fPart3 = "&submit=Submit"
+        var fUrlStr = "${fPart1}${Student_Name}${fPart2}${inputPhone}${fPart3}"
+        
+        var formSubmitURL = url(fUrlStr)
+        
+        // FIX: 這裡一定要賦值給變數，否則編譯器會以為要吃 JSON Body
+        var submitted = downloadURL(formSubmitURL, method: "GET")
+        
+        var sMsg = "✅ 已送出新增申請"
+        alert(sMsg)
+    } else {
+        exit()
+    }
+}
+
+// --- Stage 5: 錄影 ---
+var tList = ["前測", "純調後", "純練後", "調＋練後", "其他"]
+var tPrompt = "🏷️ 錄影內容"
+var videoTag = chooseFromList(tList, prompt: tPrompt)
+
+var cTit = "準備錄影"
+var cMsg = "${Branch}\n${Student_Name}\n${Final_Coach}"
+var fullC = "${cTit}\n${cMsg}"
+alert(fullC)
+
+// 錄影
+var vid = takeVideo()
+var dStr = formatDate(date: CurrentDate, format: "yyyyMMdd")
+var fName = "${dStr}_${Branch}_${videoTag}_${Student_Name}_${Final_Coach}"
+var renVid = setName(vid, name: fName)
+
+var sub = "${Student_Name}_${Student_ID}"
+var saveP = "${targetName}/${sub}"
+
+saveFile(renVid, path: saveP)
+
+var upMsg = "上傳成功"
+showResult(upMsg)
